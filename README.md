@@ -69,6 +69,18 @@ docker-compose up -d
 
 4. The API will be available at http://localhost:8080
 
+#### Docker Database Reset
+
+The PostgreSQL database in Docker uses temporary storage in `/tmp/postgres_data`. To reset the database to a clean state:
+
+```bash
+./scripts/reset-db.sh
+```
+
+This allows you to start from scratch whenever needed, keeping your Docker database separate from any system-installed PostgreSQL instances.
+
+See the [Docker Database Guide](docs/development/docker-db.md) for more details.
+
 ### Manual Database Setup
 
 If you prefer to set up the database manually, use the provided setup script:

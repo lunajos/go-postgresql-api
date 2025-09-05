@@ -14,6 +14,7 @@ Welcome to the documentation for the Raging Racoons API. This documentation prov
 
 ### Development
 - [Local Development Guide](development/local_setup.md) - Step-by-step instructions for local development
+- [Docker Database Guide](development/docker-db.md) - Managing PostgreSQL in Docker with temporary storage
 - [Troubleshooting Guide](development/troubleshooting.md) - Solutions for common issues
 
 ### API

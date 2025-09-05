@@ -9,9 +9,9 @@ services:
       - "8080:8080"
     environment:
       - SERVER_HOST=0.0.0.0
-      - SERVER_PORT=8080
+      - SERVER_PORT=1997
       - DB_HOST=postgres
-      - DB_PORT=5432
+      - DB_PORT=15432
       - DB_USER=postgres
       - DB_PASSWORD=postgres
       - DB_NAME=postgres
@@ -25,15 +25,12 @@ services:
   postgres:
     image: postgres:15-alpine
     ports:
-      - "5432:5432"
+      - "15432:5432"
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=postgres
     volumes:
       - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
-      - postgres_data:/var/lib/postgresql/data
+      - /tmp/postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
-
-volumes:
-  postgres_data:
