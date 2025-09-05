@@ -10,6 +10,7 @@ Comprehensive documentation is available in the [docs](docs/) directory:
 - [Database User Management](docs/database/users.md) - Managing database users and permissions
 - [Environment Variables](docs/environment/variables.md) - Configuration reference
 - [Local Development Guide](docs/development/local_setup.md) - Development workflow
+- [Troubleshooting Guide](docs/development/troubleshooting.md) - Solutions for common issues
 - [API Documentation](docs/api/endpoints.md) - API endpoints reference
 - [Postman Collection](docs/api/postman_collection.json) - Ready-to-import Postman collection
 

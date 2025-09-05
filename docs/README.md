@@ -13,6 +13,7 @@ Welcome to the documentation for the Raging Racoons API. This documentation prov
 
 ### Development
 - [Local Development Guide](development/local_setup.md) - Step-by-step instructions for local development
+- [Troubleshooting Guide](development/troubleshooting.md) - Solutions for common issues
 
 ### API
 - [API Endpoints Documentation](api/endpoints.md) - Detailed information about API endpoints
