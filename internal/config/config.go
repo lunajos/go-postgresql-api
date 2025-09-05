@@ -15,6 +15,16 @@ type Config struct {
 	Database     DatabaseConfig
 	RunMigrations bool
 	Routes       RouteConfig
+	Keycloak     KeycloakConfig
+}
+
+// KeycloakConfig holds the configuration for Keycloak
+type KeycloakConfig struct {
+	Enabled      bool
+	ServerURL    string
+	Realm        string
+	ClientID     string
+	ClientSecret string
 }
 
 // ServerConfig holds server-specific configuration
@@ -85,6 +95,9 @@ func Load() (*Config, error) {
 	// Load route configuration
 	routes := LoadRouteConfig()
 
+	// Parse Keycloak enabled flag
+	keycloakEnabled, _ := strconv.ParseBool(getEnv("KEYCLOAK_ENABLED", "false"))
+
 	return &Config{
 		Server: ServerConfig{
 			Host:         getEnv("SERVER_HOST", "0.0.0.0"),
@@ -100,6 +113,13 @@ func Load() (*Config, error) {
 			Password: getEnv("DB_PASSWORD", "postgres"),
 			DBName:   getEnv("DB_NAME", "postgres"),
 			SSLMode:  getEnv("DB_SSLMODE", "disable"),
+		},
+		Keycloak: KeycloakConfig{
+			Enabled:      keycloakEnabled,
+			ServerURL:    getEnv("KEYCLOAK_SERVER_URL", "http://localhost:8080"),
+			Realm:        getEnv("KEYCLOAK_REALM", "raging-racoons"),
+			ClientID:     getEnv("KEYCLOAK_CLIENT_ID", "api-client"),
+			ClientSecret: getEnv("KEYCLOAK_CLIENT_SECRET", "your-client-secret"),
 		},
 		RunMigrations: runMigrations,
 		Routes:       routes,

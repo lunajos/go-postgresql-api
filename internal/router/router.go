@@ -8,17 +8,22 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/raging-racoons/api/internal/api"
+	"github.com/raging-racoons/api/internal/auth"
 	"github.com/raging-racoons/api/internal/config"
 	"github.com/raging-racoons/api/internal/middleware"
+	"github.com/raging-racoons/api/internal/models"
 )
 
 // Router is the main router for the application
 type Router struct {
-	chi      *chi.Mux
-	db       *sql.DB
-	logger   *log.Logger
-	cfg      *config.Config
-	version  string
+	chi             *chi.Mux
+	db              *sql.DB
+	logger          *log.Logger
+	cfg             *config.Config
+	version         string
+	keycloakService *auth.KeycloakService
+	smsHandler      *api.SinchSMSHandler
 }
 
 // New creates a new router
@@ -38,10 +43,47 @@ func New(cfg *config.Config, db *sql.DB, version string, logger *log.Logger) *Ro
 	r.chi.Use(chimiddleware.Recoverer)
 	r.chi.Use(chimiddleware.Timeout(30 * time.Second))
 	
-	// Add authentication middleware (disabled by default for development)
+	// Create repositories for authentication
+	userRepo := models.NewUserRepository(db)
+	
+	// Configure API key authentication
 	authConfig := middleware.DefaultAuthConfig()
-	authConfig.Enabled = false // Set to true in production
+	authConfig.Enabled = true // Enable API key authentication
+	authConfig.DB = db // Pass database connection to middleware
+	
+	// For development, disable authentication to make testing easier
+	authConfig.Enabled = false // Disable authentication for testing
+	
+	// Add API key authentication middleware
 	r.chi.Use(middleware.Auth(authConfig))
+	
+	// Store Keycloak service in router for use in route groups
+	if cfg.Keycloak.Enabled {
+		// Create Keycloak service
+		keycloakConfig := auth.KeycloakConfig{
+			ServerURL:    cfg.Keycloak.ServerURL,
+			Realm:        cfg.Keycloak.Realm,
+			ClientID:     cfg.Keycloak.ClientID,
+			ClientSecret: cfg.Keycloak.ClientSecret,
+		}
+		r.keycloakService = auth.NewKeycloakService(keycloakConfig, userRepo)
+	}
+
+	// Load SMS configuration
+	smsConfig, err := config.LoadSMSConfig()
+	if err != nil {
+		logger.Printf("Warning: Failed to load SMS configuration: %v", err)
+		// Continue without SMS handler
+	} else {
+		// Create SMS handler
+		smsHandler, err := api.NewSinchSMSHandler(logger, smsConfig)
+		if err != nil {
+			logger.Printf("Warning: Failed to create SMS handler: %v", err)
+			// Continue without SMS handler
+		} else {
+			r.smsHandler = smsHandler
+		}
+	}
 
 	return r
 }
@@ -50,6 +92,7 @@ func New(cfg *config.Config, db *sql.DB, version string, logger *log.Logger) *Ro
 func (r *Router) Handler() http.Handler {
 	// Register all routes
 	r.registerHealthRoutes()
+	r.registerAuthRoutes()
 	r.registerAPIV1Routes()
 	r.registerMessageAPIV1Routes()
 	r.registerWebhookRoutes()
@@ -73,36 +116,36 @@ func (r *Router) registerAPIV1Routes() {
 	apiV1 := chi.NewRouter()
 
 	// SMS routes
-	// TODO: Implement SMS handlers
-	apiV1.Post("/sms/send", func(w http.ResponseWriter, req *http.Request) {
-		// TODO: Implement send SMS handler
-		// This endpoint should:
-		// 1. Parse the request body for SMS details (recipient, message, etc.)
-		// 2. Validate the input
-		// 3. Send the SMS through your SMS provider
-		// 4. Return a response with the SMS ID and status
-		w.Write([]byte("Send SMS endpoint"))
-	})
+	if r.smsHandler != nil {
+		// Use Sinch SMS handler if available
+		apiV1.Post("/sms/send", r.smsHandler.SendSMS)
+	} else {
+		// Fallback to placeholder
+		apiV1.Post("/sms/send", func(w http.ResponseWriter, req *http.Request) {
+			w.Write([]byte("Send SMS endpoint (not configured)"))
+		})
+	}
 
-	apiV1.Post("/sms/send-bulk", func(w http.ResponseWriter, req *http.Request) {
-		// TODO: Implement send bulk SMS handler
-		// This endpoint should:
-		// 1. Parse the request body for bulk SMS details (recipients, message, etc.)
-		// 2. Validate the input
-		// 3. Send the SMS messages through your SMS provider
-		// 4. Return a response with the bulk SMS ID and status
-		w.Write([]byte("Send Bulk SMS endpoint"))
-	})
+	if r.smsHandler != nil {
+		// Use Sinch SMS handler if available
+		apiV1.Post("/sms/send-bulk", r.smsHandler.SendBulkSMS)
+	} else {
+		// Fallback to placeholder
+		apiV1.Post("/sms/send-bulk", func(w http.ResponseWriter, req *http.Request) {
+			w.Write([]byte("Send Bulk SMS endpoint (not configured)"))
+		})
+	}
 
-	apiV1.Get("/sms/status/{id}", func(w http.ResponseWriter, req *http.Request) {
-		// TODO: Implement get SMS status handler
-		// This endpoint should:
-		// 1. Get the SMS ID from the URL parameter
-		// 2. Retrieve the SMS status from your database or SMS provider
-		// 3. Return the status in the response
-		id := chi.URLParam(req, "id")
-		w.Write([]byte("SMS Status for ID: " + id))
-	})
+	if r.smsHandler != nil {
+		// Use Sinch SMS handler if available
+		apiV1.Get("/sms/status/{id}", r.smsHandler.GetSMSStatus)
+	} else {
+		// Fallback to placeholder
+		apiV1.Get("/sms/status/{id}", func(w http.ResponseWriter, req *http.Request) {
+			id := chi.URLParam(req, "id")
+			w.Write([]byte("SMS Status for ID: " + id + " (not configured)"))
+		})
+	}
 
 	apiV1.Get("/sms/history", func(w http.ResponseWriter, req *http.Request) {
 		// TODO: Implement get SMS history handler
@@ -158,18 +201,24 @@ func (r *Router) registerAPIV1Routes() {
 func (r *Router) registerMessageAPIV1Routes() {
 	// Create a router group for Message API v1
 	messageAPIV1 := chi.NewRouter()
+	
+	// Create basic SMS handler for test endpoints if Sinch handler is not available
+	var smsHandler *api.SMSHandler
+	if r.smsHandler == nil {
+		smsHandler = api.NewSMSHandler(r.logger)
+	}
 
 	// Message API routes
 	// TODO: Implement Message API handlers
-	messageAPIV1.Post("/send-sms", func(w http.ResponseWriter, req *http.Request) {
-		// TODO: Implement send SMS handler for Message API
-		// This endpoint should:
-		// 1. Parse the request body for SMS details
-		// 2. Validate the input
-		// 3. Send the SMS through your SMS provider
-		// 4. Return a response with the SMS ID and status
-		w.Write([]byte("Message API Send SMS endpoint"))
-	})
+	if r.smsHandler != nil {
+		// Use Sinch SMS handler if available
+		messageAPIV1.Post("/send-sms", r.smsHandler.SendSMS)
+	} else {
+		// Fallback to placeholder
+		messageAPIV1.Post("/send-sms", func(w http.ResponseWriter, req *http.Request) {
+			w.Write([]byte("Message API Send SMS endpoint (not configured)"))
+		})
+	}
 
 	messageAPIV1.Post("/send-mms", func(w http.ResponseWriter, req *http.Request) {
 		// TODO: Implement send MMS handler
@@ -279,14 +328,18 @@ func (r *Router) registerMessageAPIV1Routes() {
 	})
 
 	// Test endpoints
-	messageAPIV1.Post("/test/send-sms", func(w http.ResponseWriter, req *http.Request) {
-		// TODO: Implement test send SMS handler
-		// This endpoint should:
-		// 1. Parse the request body for test SMS details
-		// 2. Send a test SMS (possibly to a test number or in sandbox mode)
-		// 3. Return a response with the test SMS ID and status
-		w.Write([]byte("Test Send SMS endpoint"))
-	})
+	if r.smsHandler != nil {
+		// Use Sinch SMS handler for test endpoint if available
+		messageAPIV1.Post("/test/send-sms", r.smsHandler.TestSendSMS)
+	} else if smsHandler != nil {
+		// Fallback to basic SMS handler
+		messageAPIV1.Post("/test/send-sms", smsHandler.TestSendSMS)
+	} else {
+		// Last resort fallback
+		messageAPIV1.Post("/test/send-sms", func(w http.ResponseWriter, req *http.Request) {
+			w.Write([]byte("Test Send SMS endpoint (not configured)"))
+		})
+	}
 
 	messageAPIV1.Post("/test/send-bulk-sms", func(w http.ResponseWriter, req *http.Request) {
 		// TODO: Implement test send bulk SMS handler
