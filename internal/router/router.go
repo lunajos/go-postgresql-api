@@ -7,8 +7,9 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/raging-racoons/api/internal/config"
+	"github.com/raging-racoons/api/internal/middleware"
 )
 
 // Router is the main router for the application
@@ -31,11 +32,16 @@ func New(cfg *config.Config, db *sql.DB, version string, logger *log.Logger) *Ro
 	}
 
 	// Add common middleware
-	r.chi.Use(middleware.RequestID)
-	r.chi.Use(middleware.RealIP)
-	r.chi.Use(middleware.Logger)
-	r.chi.Use(middleware.Recoverer)
-	r.chi.Use(middleware.Timeout(30 * time.Second))
+	r.chi.Use(chimiddleware.RequestID)
+	r.chi.Use(chimiddleware.RealIP)
+	r.chi.Use(chimiddleware.Logger)
+	r.chi.Use(chimiddleware.Recoverer)
+	r.chi.Use(chimiddleware.Timeout(30 * time.Second))
+	
+	// Add authentication middleware (disabled by default for development)
+	authConfig := middleware.DefaultAuthConfig()
+	authConfig.Enabled = false // Set to true in production
+	r.chi.Use(middleware.Auth(authConfig))
 
 	return r
 }
