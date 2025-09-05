@@ -14,6 +14,7 @@ type Config struct {
 	Server       ServerConfig
 	Database     DatabaseConfig
 	RunMigrations bool
+	Routes       RouteConfig
 }
 
 // ServerConfig holds server-specific configuration
@@ -81,6 +82,9 @@ func Load() (*Config, error) {
 	// Parse RunMigrations flag
 	runMigrations, _ := strconv.ParseBool(getEnv("RUN_MIGRATIONS", "true"))
 
+	// Load route configuration
+	routes := LoadRouteConfig()
+
 	return &Config{
 		Server: ServerConfig{
 			Host:         getEnv("SERVER_HOST", "0.0.0.0"),
@@ -98,6 +102,7 @@ func Load() (*Config, error) {
 			SSLMode:  getEnv("DB_SSLMODE", "disable"),
 		},
 		RunMigrations: runMigrations,
+		Routes:       routes,
 	}, nil
 }
 

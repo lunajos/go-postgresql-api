@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "8080:8080"
+      - "1997:1997"
     environment:
       - SERVER_HOST=0.0.0.0
       - SERVER_PORT=1997

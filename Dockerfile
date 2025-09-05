@@ -29,10 +29,10 @@ COPY --from=builder /app/migrations /app/migrations
 
 # Set environment variables
 ENV SERVER_HOST=0.0.0.0
-ENV SERVER_PORT=8080
+ENV SERVER_PORT=1997
 
 # Expose port
-EXPOSE 8080
+EXPOSE 1997
 
 # Run the application
 CMD ["/app/api"]
