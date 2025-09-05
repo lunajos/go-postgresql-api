@@ -2,6 +2,17 @@
 
 A production-grade Go API scaffold with PostgreSQL integration.
 
+## Documentation
+
+Comprehensive documentation is available in the [docs](docs/) directory:
+
+- [Database Setup](docs/database/setup.md) - Instructions for setting up PostgreSQL
+- [Database User Management](docs/database/users.md) - Managing database users and permissions
+- [Environment Variables](docs/environment/variables.md) - Configuration reference
+- [Local Development Guide](docs/development/local_setup.md) - Development workflow
+- [API Documentation](docs/api/endpoints.md) - API endpoints reference
+- [Postman Collection](docs/api/postman_collection.json) - Ready-to-import Postman collection
+
 ## Features
 
 - Clean architecture with separation of concerns
@@ -44,7 +55,7 @@ A production-grade Go API scaffold with PostgreSQL integration.
 
 ## Getting Started
 
-### Local Development
+### Quick Start (with Docker)
 
 1. Clone the repository
 2. Copy `.env.example` to `.env` and adjust values if needed
@@ -55,6 +66,23 @@ docker-compose up -d
 ```
 
 4. The API will be available at http://localhost:8080
+
+### Manual Database Setup
+
+If you prefer to set up the database manually, use the provided setup script:
+
+```bash
+# Make the script executable if needed
+chmod +x scripts/setup_db.sh
+
+# Run with default settings
+./scripts/setup_db.sh
+
+# Or customize the database settings
+./scripts/setup_db.sh --host=localhost --port=5432 --user=postgres --password=postgres --db-name=api_db --app-user=api_user --app-password=secure_password
+```
+
+The script will create the database, user, and required tables, then output the environment variables you should use.
 
 ### Manual Setup
 

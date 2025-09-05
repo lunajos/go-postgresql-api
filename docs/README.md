@@ -14,6 +14,10 @@ Welcome to the documentation for the Raging Racoons API. This documentation prov
 ### Development
 - [Local Development Guide](development/local_setup.md) - Step-by-step instructions for local development
 
+### API
+- [API Endpoints Documentation](api/endpoints.md) - Detailed information about API endpoints
+- [Postman Collection](api/postman_collection.json) - Ready-to-import Postman collection for testing
+
 ## Quick Start
 
 For the fastest way to get started:
