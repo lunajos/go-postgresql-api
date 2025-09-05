@@ -1,33 +1,81 @@
-# Proof of Concept REST API
+# Raging Racoons API
 
-A minimal REST API built with Go that provides a health endpoint.
+A production-grade Go API scaffold with PostgreSQL integration.
 
 ## Features
 
-- Health endpoint that returns status and API version
-- Simple HTTP server using Go's standard library
+- Clean architecture with separation of concerns
+- Configuration management via environment variables
+- PostgreSQL database integration
+- Database migrations
+- Health check endpoint
+- RESTful API endpoints
+- Docker and docker-compose support for local development
+- Graceful shutdown
+
+## Project Structure
+
+```
+.
+├── cmd
+│   └── api                 # Application entrypoint
+├── internal
+│   ├── api                 # API handlers
+│   ├── config              # Configuration management
+│   ├── database            # Database connection and utilities
+│   ├── middleware          # HTTP middleware
+│   ├── models              # Data models and repositories
+│   ├── server              # HTTP server setup
+│   ├── services            # Business logic services
+│   └── utils               # Utility functions
+├── migrations              # Database migrations
+├── scripts                 # Utility scripts
+├── deployments             # Deployment configurations
+├── Dockerfile              # Docker image definition
+├── docker-compose.yml      # Local development environment
+└── README.md               # This file
+```
+
+## Requirements
+
+- Go 1.18+
+- PostgreSQL 12+
+- Docker and docker-compose (for local development)
 
 ## Getting Started
 
-### Prerequisites
+### Local Development
 
-- Go 1.21 or higher
-
-### Running the API
-
-1. Clone this repository
-2. Navigate to the project directory
-3. Run the server:
+1. Clone the repository
+2. Copy `.env.example` to `.env` and adjust values if needed
+3. Start the application with docker-compose:
 
 ```bash
-go run main.go
+docker-compose up -d
 ```
 
-The server will start on port 8080.
+4. The API will be available at http://localhost:8080
 
-### API Endpoints
+### Manual Setup
 
-#### Health Check
+1. Clone the repository
+2. Copy `.env.example` to `.env` and adjust values
+3. Install dependencies:
+
+```bash
+go mod download
+```
+
+4. Start a PostgreSQL database
+5. Run the application:
+
+```bash
+go run cmd/api/main.go
+```
+
+## API Endpoints
+
+### Health Check
 
 ```
 GET /health
@@ -36,11 +84,55 @@ GET /health
 Response:
 ```json
 {
-  "status": "okay",
-  "api_version": "1.0.0"
+  "status": "ok",
+  "version": "<app version>"
+}
+```
+
+### Create Item
+
+```
+POST /items
+```
+
+Request:
+```json
+{
+  "name": "Example Item"
+}
+```
+
+Response:
+```json
+{
+  "id": 1,
+  "name": "Example Item",
+  "created_at": "2025-09-05T15:51:02Z"
 }
 ```
 
 ## Development
 
-To make changes to the API, modify the `main.go` file and add new route handlers as needed.
+### Adding New Migrations
+
+Create new migration files in the `migrations` directory following the naming convention:
+
+```
+<version>_<description>.[up|down].sql
+```
+
+Example:
+```
+000002_add_user_table.up.sql
+000002_add_user_table.down.sql
+```
+
+### Building for Production
+
+```bash
+docker build -t raging-racoons-api .
+```
+
+## License
+
+MIT
