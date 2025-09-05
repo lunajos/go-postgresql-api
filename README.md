@@ -8,6 +8,7 @@ Comprehensive documentation is available in the [docs](docs/) directory:
 
 - [Database Setup](docs/database/setup.md) - Instructions for setting up PostgreSQL
 - [Database User Management](docs/database/users.md) - Managing database users and permissions
+- [Database Migrations](docs/database/migrations.md) - Working with and managing migrations
 - [Environment Variables](docs/environment/variables.md) - Configuration reference
 - [Local Development Guide](docs/development/local_setup.md) - Development workflow
 - [Troubleshooting Guide](docs/development/troubleshooting.md) - Solutions for common issues
@@ -142,7 +143,25 @@ Response:
 
 ## Development
 
-### Adding New Migrations
+### Database Migrations
+
+#### Migration Options
+
+The API supports two ways to handle database migrations:
+
+1. **Automatic Migrations (Default)**: Migrations run automatically on startup
+   ```
+   # In your .env file
+   RUN_MIGRATIONS=true  # This is the default
+   ```
+
+2. **Disable Migrations**: Skip migrations if you prefer to manage the database schema manually
+   ```
+   # In your .env file
+   RUN_MIGRATIONS=false
+   ```
+
+#### Adding New Migrations
 
 Create new migration files in the `migrations` directory following the naming convention:
 
@@ -155,6 +174,8 @@ Example:
 000002_add_user_table.up.sql
 000002_add_user_table.down.sql
 ```
+
+See the [Database Migrations Guide](docs/database/migrations.md) for more details.
 
 ### Building for Production
 

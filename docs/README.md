@@ -7,6 +7,7 @@ Welcome to the documentation for the Raging Racoons API. This documentation prov
 ### Database
 - [Database Setup Guide](database/setup.md) - Instructions for setting up the PostgreSQL database
 - [Database User Management](database/users.md) - Managing database users and permissions
+- [Database Migrations Guide](database/migrations.md) - Working with and managing database migrations
 
 ### Environment
 - [Environment Variables Guide](environment/variables.md) - Reference for all environment variables used by the API

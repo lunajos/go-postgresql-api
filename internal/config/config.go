@@ -11,8 +11,9 @@ import (
 
 // Config holds all configuration for the application
 type Config struct {
-	Server   ServerConfig
-	Database DatabaseConfig
+	Server       ServerConfig
+	Database     DatabaseConfig
+	RunMigrations bool
 }
 
 // ServerConfig holds server-specific configuration
@@ -77,6 +78,9 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("invalid DB_PORT: %w", err)
 	}
 
+	// Parse RunMigrations flag
+	runMigrations, _ := strconv.ParseBool(getEnv("RUN_MIGRATIONS", "true"))
+
 	return &Config{
 		Server: ServerConfig{
 			Host:         getEnv("SERVER_HOST", "0.0.0.0"),
@@ -93,6 +97,7 @@ func Load() (*Config, error) {
 			DBName:   getEnv("DB_NAME", "postgres"),
 			SSLMode:  getEnv("DB_SSLMODE", "disable"),
 		},
+		RunMigrations: runMigrations,
 	}, nil
 }
 

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -37,9 +36,15 @@ func main() {
 	}
 	defer db.Close()
 
-	// Run migrations
-	if err := database.RunMigrations(db, cfg.Database); err != nil {
-		logger.Fatalf("Failed to run migrations: %v", err)
+	// Run migrations if enabled
+	if cfg.RunMigrations {
+		logger.Println("Running database migrations...")
+		if err := database.RunMigrations(db, cfg.Database); err != nil {
+			logger.Fatalf("Failed to run migrations: %v", err)
+		}
+		logger.Println("Database migrations completed successfully")
+	} else {
+		logger.Println("Database migrations skipped (RUN_MIGRATIONS=false)")
 	}
 
 	// Initialize server

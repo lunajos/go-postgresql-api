@@ -17,6 +17,10 @@ GRANT ALL ON ALL TABLES IN SCHEMA public TO api_user;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO api_user;
 GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO api_user;
 
+-- These permissions are critical for migrations to work
+ALTER SCHEMA public OWNER TO api_user;
+ALTER USER api_user WITH CREATEDB;
+
 -- Set default privileges for future tables, sequences, and functions
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO api_user;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO api_user;
