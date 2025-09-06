@@ -2,9 +2,13 @@ package middleware
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/raging-racoons/api/internal/models"
 )
 
 // Authentication methods
@@ -58,6 +62,9 @@ type AuthConfig struct {
 	
 	// JWTExpiration is the expiration time for JWT tokens in seconds
 	JWTExpiration int
+	
+	// DB is the database connection for authentication
+	DB *sql.DB
 }
 
 // DefaultAuthConfig returns the default authentication configuration
@@ -126,20 +133,51 @@ func Auth(config AuthConfig) func(next http.Handler) http.Handler {
 
 // authenticateAPIKey authenticates a request using API key
 func authenticateAPIKey(r *http.Request, config AuthConfig) (string, error) {
-	// TODO: Implement API key authentication
-	// 1. Get API key from header
+	// Check if DB is available
+	if config.DB == nil {
+		return "", errors.New("database connection not available")
+	}
+
+	// Get API key from header
 	apiKey := r.Header.Get(config.APIKeyHeader)
 	if apiKey == "" {
 		return "", ErrMissingAuth
 	}
 
-	// 2. Validate API key against database or configuration
-	// This is a placeholder implementation
-	if apiKey == "test-api-key" {
-		return "test-user", nil
+	// Create API key repository
+	apiKeyRepo := models.NewAPIKeyRepository(config.DB)
+
+	// Validate API key
+	apiKeyObj, err := apiKeyRepo.ValidateAPIKey(apiKey)
+	if err != nil {
+		switch err {
+		case models.ErrAPIKeyNotFound:
+			return "", ErrInvalidAuth
+		case models.ErrAPIKeyInactive:
+			return "", ErrInvalidAuth
+		case models.ErrAPIKeyExpired:
+			return "", ErrExpiredAuth
+		default:
+			return "", err
+		}
 	}
 
-	return "", ErrInvalidAuth
+	// Create user repository
+	userRepo := models.NewUserRepository(config.DB)
+
+	// Get user by ID
+	user, err := userRepo.FindByID(apiKeyObj.UserID)
+	if err != nil {
+		return "", ErrInvalidAuth
+	}
+
+	// Check if user is active
+	if !user.IsActive {
+		return "", ErrInvalidAuth
+	}
+
+	// Return user ID as string
+	return fmt.Sprintf("%d", user.ID), nil
 }
 
 // authenticateBearer authenticates a request using JWT bearer token

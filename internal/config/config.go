@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"os"
-	"strconv"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -13,9 +12,11 @@ import (
 type Config struct {
 	Server       ServerConfig
 	Database     DatabaseConfig
-	RunMigrations bool
 	Routes       RouteConfig
 	Keycloak     KeycloakConfig
+	Elasticsearch *ElasticsearchConfig
+	APM          *APMConfig
+	RunMigrations bool
 }
 
 // KeycloakConfig holds the configuration for Keycloak
@@ -62,67 +63,54 @@ func Load() (*Config, error) {
 	// Load .env file if it exists
 	_ = godotenv.Load()
 
-	// Server config
-	port, err := strconv.Atoi(getEnv("SERVER_PORT", "8080"))
+	// Load server configuration
+	serverConfig := LoadServerConfig()
+
+	// Load database configuration
+	databaseConfig := LoadDatabaseConfig()
+
+	// Load routes configuration
+	routeConfig := LoadRouteConfig()
+
+	// Load Keycloak configuration
+	keycloakConfig := LoadKeycloakConfig()
+
+	// Load Elasticsearch configuration
+	elasticsearchConfig, err := LoadElasticsearchConfig()
 	if err != nil {
-		return nil, fmt.Errorf("invalid SERVER_PORT: %w", err)
+		// Log the error but continue without Elasticsearch
+		fmt.Printf("Warning: Failed to load Elasticsearch configuration: %v\n", err)
+		elasticsearchConfig = nil
 	}
 
-	readTimeout, err := time.ParseDuration(getEnv("SERVER_READ_TIMEOUT", "5s"))
+	// Load APM configuration
+	var apmConfig *APMConfig
+	apmCfg, err := LoadAPMConfig()
 	if err != nil {
-		return nil, fmt.Errorf("invalid SERVER_READ_TIMEOUT: %w", err)
+		// Log the error but continue without APM
+		fmt.Printf("Warning: Failed to load APM configuration: %v\n", err)
+	} else if apmCfg.Enabled {
+		// If APM is enabled, create a pointer to the config
+		apmConfig = &apmCfg
 	}
 
-	writeTimeout, err := time.ParseDuration(getEnv("SERVER_WRITE_TIMEOUT", "10s"))
-	if err != nil {
-		return nil, fmt.Errorf("invalid SERVER_WRITE_TIMEOUT: %w", err)
+	// Determine if migrations should be run
+	runMigrations := false
+	if val, exists := os.LookupEnv("RUN_MIGRATIONS"); exists {
+		runMigrations = val != "false"
+	} else {
+		runMigrations = true
 	}
 
-	idleTimeout, err := time.ParseDuration(getEnv("SERVER_IDLE_TIMEOUT", "120s"))
-	if err != nil {
-		return nil, fmt.Errorf("invalid SERVER_IDLE_TIMEOUT: %w", err)
-	}
-
-	// Database config
-	dbPort, err := strconv.Atoi(getEnv("DB_PORT", "5432"))
-	if err != nil {
-		return nil, fmt.Errorf("invalid DB_PORT: %w", err)
-	}
-
-	// Parse RunMigrations flag
-	runMigrations, _ := strconv.ParseBool(getEnv("RUN_MIGRATIONS", "true"))
-
-	// Load route configuration
-	routes := LoadRouteConfig()
-
-	// Parse Keycloak enabled flag
-	keycloakEnabled, _ := strconv.ParseBool(getEnv("KEYCLOAK_ENABLED", "false"))
-
+	// Create and return the config
 	return &Config{
-		Server: ServerConfig{
-			Host:         getEnv("SERVER_HOST", "0.0.0.0"),
-			Port:         port,
-			ReadTimeout:  readTimeout,
-			WriteTimeout: writeTimeout,
-			IdleTimeout:  idleTimeout,
-		},
-		Database: DatabaseConfig{
-			Host:     getEnv("DB_HOST", "localhost"),
-			Port:     dbPort,
-			User:     getEnv("DB_USER", "postgres"),
-			Password: getEnv("DB_PASSWORD", "postgres"),
-			DBName:   getEnv("DB_NAME", "postgres"),
-			SSLMode:  getEnv("DB_SSLMODE", "disable"),
-		},
-		Keycloak: KeycloakConfig{
-			Enabled:      keycloakEnabled,
-			ServerURL:    getEnv("KEYCLOAK_SERVER_URL", "http://localhost:8080"),
-			Realm:        getEnv("KEYCLOAK_REALM", "raging-racoons"),
-			ClientID:     getEnv("KEYCLOAK_CLIENT_ID", "api-client"),
-			ClientSecret: getEnv("KEYCLOAK_CLIENT_SECRET", "your-client-secret"),
-		},
+		Server:        serverConfig,
+		Database:      databaseConfig,
+		Routes:        routeConfig,
+		Keycloak:      keycloakConfig,
+		Elasticsearch: elasticsearchConfig,
+		APM:           apmConfig,
 		RunMigrations: runMigrations,
-		Routes:       routes,
 	}, nil
 }
 

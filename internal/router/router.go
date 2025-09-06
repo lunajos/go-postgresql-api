@@ -11,26 +11,43 @@ import (
 	"github.com/raging-racoons/api/internal/api"
 	"github.com/raging-racoons/api/internal/auth"
 	"github.com/raging-racoons/api/internal/config"
+	"github.com/raging-racoons/api/internal/database"
 	"github.com/raging-racoons/api/internal/middleware"
 	"github.com/raging-racoons/api/internal/models"
+	"github.com/raging-racoons/api/internal/repository"
 )
 
 // Router is the main router for the application
 type Router struct {
 	chi             *chi.Mux
-	db              *sql.DB
+	db              interface{}
+	sqlDB           *sql.DB // Keep a reference to the underlying sql.DB for compatibility
 	logger          *log.Logger
 	cfg             *config.Config
 	version         string
 	keycloakService *auth.KeycloakService
 	smsHandler      *api.SinchSMSHandler
+	webhookHandler  *api.WebhookHandler
+	smsRepo         *repository.SMSRepository
 }
 
 // New creates a new router
-func New(cfg *config.Config, db *sql.DB, version string, logger *log.Logger) *Router {
+func New(cfg *config.Config, db interface{}, version string, logger *log.Logger) *Router {
+	// Extract the underlying sql.DB for compatibility
+	var sqlDB *sql.DB
+	switch typedDB := db.(type) {
+	case *sql.DB:
+		sqlDB = typedDB
+	case *database.MetricsDB:
+		sqlDB = typedDB.DB
+	default:
+		logger.Printf("Warning: Unknown database type: %T", db)
+	}
+
 	r := &Router{
 		chi:     chi.NewRouter(),
 		db:      db,
+		sqlDB:   sqlDB,
 		logger:  logger,
 		cfg:     cfg,
 		version: version,
@@ -44,12 +61,12 @@ func New(cfg *config.Config, db *sql.DB, version string, logger *log.Logger) *Ro
 	r.chi.Use(chimiddleware.Timeout(30 * time.Second))
 	
 	// Create repositories for authentication
-	userRepo := models.NewUserRepository(db)
+	userRepo := models.NewUserRepository(r.sqlDB)
 	
 	// Configure API key authentication
 	authConfig := middleware.DefaultAuthConfig()
 	authConfig.Enabled = true // Enable API key authentication
-	authConfig.DB = db // Pass database connection to middleware
+	authConfig.DB = r.sqlDB // Pass database connection to middleware
 	
 	// For development, disable authentication to make testing easier
 	authConfig.Enabled = false // Disable authentication for testing
@@ -69,6 +86,9 @@ func New(cfg *config.Config, db *sql.DB, version string, logger *log.Logger) *Ro
 		r.keycloakService = auth.NewKeycloakService(keycloakConfig, userRepo)
 	}
 
+	// Create SMS repository
+	r.smsRepo = repository.NewSMSRepository(r.sqlDB)
+
 	// Load SMS configuration
 	smsConfig, err := config.LoadSMSConfig()
 	if err != nil {
@@ -76,7 +96,7 @@ func New(cfg *config.Config, db *sql.DB, version string, logger *log.Logger) *Ro
 		// Continue without SMS handler
 	} else {
 		// Create SMS handler
-		smsHandler, err := api.NewSinchSMSHandler(logger, smsConfig)
+		smsHandler, err := api.NewSinchSMSHandler(logger, smsConfig, r.sqlDB)
 		if err != nil {
 			logger.Printf("Warning: Failed to create SMS handler: %v", err)
 			// Continue without SMS handler
@@ -84,6 +104,9 @@ func New(cfg *config.Config, db *sql.DB, version string, logger *log.Logger) *Ro
 			r.smsHandler = smsHandler
 		}
 	}
+
+	// Create webhook handler
+	r.webhookHandler = api.NewWebhookHandler(logger, r.smsRepo)
 
 	return r
 }
@@ -108,6 +131,19 @@ func (r *Router) registerHealthRoutes() {
 		// This is a placeholder. Replace with your actual health check handler
 		w.Write([]byte("OK"))
 	})
+}
+
+// registerWebhookRoutes registers webhook routes
+func (r *Router) registerWebhookRoutes() {
+	// Create a router group for webhooks
+	webhooks := chi.NewRouter()
+
+	// Sinch webhook routes
+	webhooks.Post("/sinch/delivery-report", r.webhookHandler.HandleSinchDeliveryReport)
+	webhooks.Post("/sinch/inbound", r.webhookHandler.HandleSinchInboundMessage)
+
+	// Mount the webhooks router to the main router
+	r.chi.Mount("/webhooks", webhooks)
 }
 
 // registerAPIV1Routes registers the API v1 routes
@@ -373,8 +409,8 @@ func (r *Router) registerMessageAPIV1Routes() {
 	r.chi.Mount(r.cfg.Routes.MessageApiV1Path, messageAPIV1)
 }
 
-// registerWebhookRoutes registers the webhook routes
-func (r *Router) registerWebhookRoutes() {
+// registerLegacyWebhookRoutes registers the legacy webhook routes
+func (r *Router) registerLegacyWebhookRoutes() {
 	// TODO: Implement webhook handlers
 	r.chi.Post(r.cfg.Routes.WebhookPath+"/receive", func(w http.ResponseWriter, req *http.Request) {
 		// TODO: Implement webhook receive handler

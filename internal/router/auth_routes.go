@@ -13,8 +13,8 @@ import (
 // registerAuthRoutes registers authentication-related routes
 func (r *Router) registerAuthRoutes() {
 	// Create repositories
-	userRepo := models.NewUserRepository(r.db)
-	apiKeyRepo := models.NewAPIKeyRepository(r.db)
+	userRepo := models.NewUserRepository(r.sqlDB)
+	apiKeyRepo := models.NewAPIKeyRepository(r.sqlDB)
 	
 	// Create auth handler
 	authHandler := api.NewAuthHandler(userRepo, apiKeyRepo)

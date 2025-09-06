@@ -126,8 +126,8 @@ type DailyMessageStat struct {
 	PendingCount    int    `json:"pending_count"`    // Number of pending messages
 }
 
-// WebhookConfig represents configuration for webhooks
-type WebhookConfig struct {
+// MessageAPIWebhookConfig represents configuration for webhooks in the Message API
+type MessageAPIWebhookConfig struct {
 	DeliveryStatusURL string `json:"delivery_status_url"` // URL for delivery status webhooks
 	InboundMessageURL string `json:"inbound_message_url"` // URL for inbound message webhooks
 	Enabled           bool   `json:"enabled"`            // Whether webhooks are enabled

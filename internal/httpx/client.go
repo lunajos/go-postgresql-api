@@ -13,7 +13,6 @@ type ClientConfig struct {
 	RetryMax        int
 	RetryWaitMin    time.Duration
 	RetryWaitMax    time.Duration
-	RetryJitter     float64
 	EnableLogging   bool
 }
 
@@ -24,7 +23,6 @@ func DefaultClientConfig() ClientConfig {
 		RetryMax:      3,
 		RetryWaitMin:  1 * time.Second,
 		RetryWaitMax:  5 * time.Second,
-		RetryJitter:   0.1,
 		EnableLogging: false,
 	}
 }
@@ -35,7 +33,6 @@ func NewClient(config ClientConfig) *http.Client {
 	retryClient.RetryMax = config.RetryMax
 	retryClient.RetryWaitMin = config.RetryWaitMin
 	retryClient.RetryWaitMax = config.RetryWaitMax
-	retryClient.RetryJitter = config.RetryJitter
 	
 	// Configure standard client
 	retryClient.HTTPClient.Timeout = config.Timeout

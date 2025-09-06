@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"github.com/raging-racoons/api/internal/config"
+	"github.com/raging-racoons/api/internal/models"
+	"github.com/raging-racoons/api/internal/repository"
 	"github.com/raging-racoons/api/internal/sms/sinch"
 )
 
@@ -18,10 +21,11 @@ type SinchSMSHandler struct {
 	client     *sinch.Client
 	smsConfig  *config.SMSConfig
 	defaultFrom string
+	smsRepo    *repository.SMSRepository
 }
 
 // NewSinchSMSHandler creates a new Sinch SMS handler
-func NewSinchSMSHandler(logger *log.Logger, smsConfig *config.SMSConfig) (*SinchSMSHandler, error) {
+func NewSinchSMSHandler(logger *log.Logger, smsConfig *config.SMSConfig, db *sql.DB) (*SinchSMSHandler, error) {
 	// Create Sinch client
 	client, err := smsConfig.Sinch.CreateSinchClient()
 	if err != nil {
@@ -34,11 +38,15 @@ func NewSinchSMSHandler(logger *log.Logger, smsConfig *config.SMSConfig) (*Sinch
 		defaultFrom = smsConfig.DefaultFrom
 	}
 
+	// Create SMS repository
+	smsRepo := repository.NewSMSRepository(db)
+
 	return &SinchSMSHandler{
 		logger:     logger,
 		client:     client,
 		smsConfig:  smsConfig,
 		defaultFrom: defaultFrom,
+		smsRepo:    smsRepo,
 	}, nil
 }
 
@@ -131,6 +139,20 @@ func (h *SinchSMSHandler) SendSMS(w http.ResponseWriter, r *http.Request) {
 		
 		http.Error(w, "Failed to send SMS", http.StatusInternalServerError)
 		return
+	}
+
+	// Store SMS in database
+	smsMessage := &models.SMS{
+		ID:      resp.ID,
+		To:      resp.To,
+		From:    resp.From,
+		Message: resp.Body,
+		Status:  models.SMSStatusSent,
+	}
+
+	if err := h.smsRepo.CreateSMSMessage(ctx, smsMessage); err != nil {
+		h.logger.Printf("Error storing SMS in database: %v", err)
+		// Continue even if database storage fails
 	}
 
 	// Create response
@@ -232,6 +254,23 @@ func (h *SinchSMSHandler) SendBulkSMS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Store each SMS in database
+	for _, recipient := range req.To {
+		smsMessage := &models.SMS{
+			ID:      resp.ID + "-" + recipient, // Create unique ID for each recipient
+			To:      recipient,
+			From:    resp.From,
+			Message: resp.Body,
+			Status:  models.SMSStatusSent,
+			BulkID:  &resp.ID,
+		}
+
+		if err := h.smsRepo.CreateSMSMessage(ctx, smsMessage); err != nil {
+			h.logger.Printf("Error storing bulk SMS in database for recipient %s: %v", recipient, err)
+			// Continue even if database storage fails for some recipients
+		}
+	}
+
 	// Create response
 	bulkResp := struct {
 		ID        string    `json:"id"`
@@ -268,13 +307,40 @@ func (h *SinchSMSHandler) GetSMSStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get SMS status
+	// First check if we have the SMS in our database
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
+	sms, err := h.smsRepo.GetSMSByExternalID(ctx, batchID)
+	if err != nil {
+		h.logger.Printf("Error getting SMS from database: %v", err)
+		// Continue to check with Sinch API
+	}
+
+	// If found in database, return that status
+	if sms != nil {
+		smsStatus := models.SMSStatusResponse{
+			ID:          sms.ID,
+			Status:      sms.Status,
+			To:          sms.To,
+			From:        sms.From,
+			CreatedAt:   sms.CreatedAt,
+			UpdatedAt:   sms.UpdatedAt,
+			DeliveredAt: sms.DeliveredAt,
+			FailedAt:    sms.FailedAt,
+			ErrorMessage: sms.ErrorMessage,
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(smsStatus)
+		return
+	}
+
+	// If not found in database, check with Sinch API
 	status, err := h.client.GetSMSStatus(ctx, batchID)
 	if err != nil {
-		h.logger.Printf("Error getting SMS status: %v", err)
+		h.logger.Printf("Error getting SMS status from Sinch: %v", err)
 		
 		// Check for specific error types
 		if sinch.IsAuthError(err) {
@@ -289,6 +355,19 @@ func (h *SinchSMSHandler) GetSMSStatus(w http.ResponseWriter, r *http.Request) {
 		
 		http.Error(w, "Failed to get SMS status", http.StatusInternalServerError)
 		return
+	}
+
+	// Store the status in our database for future reference
+	smsMessage := &models.SMS{
+		ID:      status.ID,
+		Status:  status.Status,
+		// Note: SMSStatus from Sinch doesn't include To, From, and Body fields
+		// We're only storing the ID and status from the status response
+	}
+
+	if err := h.smsRepo.CreateSMSMessage(ctx, smsMessage); err != nil {
+		h.logger.Printf("Error storing SMS status in database: %v", err)
+		// Continue even if database storage fails
 	}
 
 	// Return response
